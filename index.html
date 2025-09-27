@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Stack Visualization with Report</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #1a1a2e;
+    color: white;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+}
+#container {
+    flex: 1;
+    display: flex;
+    flex-direction: row;
+    height: 100%;
+}
+#stackCanvas {
+    flex: 2;
+    position: relative;
+}
+#controls {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.7);
+    padding: 10px;
+    border-radius: 8px;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+button, input {
+    margin: 5px;
+    padding: 6px 12px;
+    font-size: clamp(12px, 2vw, 16px);
+    border-radius: 4px;
+    border: none;
+    transition: all 0.3s ease;
+}
+button:hover { cursor:pointer; background-color: #3498db; color:white; }
+h1 {
+    position: absolute;
+    top: 60px;
+    width: 100%;
+    text-align: center;
+    color: #3498db;
+    z-index: 10;
+    font-size: clamp(18px, 3vw, 28px);
+}
+#stackDisplay {
+    position: absolute;
+    top: 110px;
+    right: 10px;
+    width: clamp(160px, 20%, 220px);
+    background: rgba(0,0,0,0.6);
+    padding: 10px;
+    border-radius: 8px;
+    font-size: clamp(12px, 1.8vw, 14px);
+    max-height: 40%;
+    overflow-y: auto;
+    z-index: 10;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+}
+#stackDisplay h3 { margin: 0 0 6px; font-size: clamp(14px, 2vw, 16px); color: #f1c40f; }
+#stackDisplay ul { padding-left: 0; margin: 0; list-style: none; }
+#stackDisplay li {
+    padding: 6px;
+    margin: 4px 0;
+    border-radius: 4px;
+    text-align: center;
+    font-weight: bold;
+    background: rgba(52, 152, 219, 0.2);
+    border: 1px solid rgba(52,152,219,0.5);
+}
+#stackDisplay li.top {
+    background: rgba(241,196,15,0.3);
+    border: 1px solid #f1c40f;
+    color: #f1c40f;
+}
+#reportPanel {
+    flex: 1;
+    background: #222244;
+    overflow-y: auto;
+    padding: 10px;
+    box-sizing: border-box;
+    color: #ecf0f1;
+    font-size: clamp(12px, 1.8vw, 14px);
+}
+#reportPanel h2 { margin-top: 0; color: white; font-size: clamp(16px, 2.5vw, 20px); }
+#messageCanvas {
+    position: absolute;
+    top: 80px;
+    left: 10px;
+    width: clamp(200px, 50%, 400px);
+    height: 40px;
+    z-index: 15;
+    pointer-events: none;
+}
+/* Responsive stacking for small screens */
+@media (max-width: 768px) {
+    #container { flex-direction: column; }
+    #reportPanel { width: 100%; height: 30%; order: 2; }
+    #stackCanvas { flex: 1; order: 1; }
+}
+</style>
+</head>
+<body>
+
+<div id="container">
+    <div id="stackCanvas">
+        <div id="controls">
+            <input type="text" id="customValue" placeholder="Enter value" />
+            <button id="pushBtn">PUSH</button>
+            <button id="popBtn">POP</button>
+            <button id="peekBtn">PEEK</button>
+        </div>
+        <h1>Interactive Stack Visualization</h1>
+        <div id="stackDisplay">
+            <h3>Stack (Top → Bottom)</h3>
+            <ul id="stackList"></ul>
+        </div>
+        <canvas id="messageCanvas" width="400" height="50"></canvas>
+    </div>
+    <div id="reportPanel">
+        <h2>Project Report</h2>
+        <p><strong>Title:</strong> Interactive Stack Data Structure Visualization using Matter.js</p>
+        <h3>Introduction</h3>
+        <p>This project visually demonstrates stack operations (PUSH, POP, PEEK) using physics-based animation with Matter.js.</p>
+        <h3>Purpose</h3>
+        <p>To help students understand the LIFO (Last-In-First-Out) nature of stacks with interactive animations.</p>
+        <h3>Objectives</h3>
+        <ul>
+            <li>Real-time visualization of stack operations.</li>
+            <li>User interaction via input and touch/mouse.</li>
+            <li>Show stack overflow and underflow dynamically.</li>
+        </ul>
+        <h3>Conclusion</h3>
+        <p>This visualization makes learning fun and interactive, enhancing conceptual clarity.</p>
+    </div>
+</div>
+
+<script>
+const { Engine, Render, Runner, Bodies, Composite, Body, Events, Mouse, MouseConstraint } = Matter;
+
+// Engine & World
+const engine = Engine.create();
+engine.world.gravity.y = 1;
+const world = engine.world;
+
+// Render
+const renderDiv = document.getElementById('stackCanvas');
+const render = Render.create({
+    element: renderDiv,
+    engine: engine,
+    options: { width: renderDiv.clientWidth, height: renderDiv.clientHeight, wireframes: false, background:'#1a1a2e' }
+});
+Render.run(render);
+Runner.run(Runner.create(), engine);
+
+// Stack parameters
+let stack = [];
+let nextValue = 1;
+const ELEMENT_SIZE = 50;
+let STACK_X = renderDiv.clientWidth/2;
+let STACK_Y = renderDiv.clientHeight - 100;
+const MAX_SIZE = 10;
+
+// Ground
+const ground = Bodies.rectangle(STACK_X, STACK_Y+50, 400, 30, { isStatic:true, render:{ fillStyle:'#3c3c66' }});
+Composite.add(world, ground);
+
+// Message system
+let currentMessage = "";
+let messageTimer = 0;
+const messageCanvas = document.getElementById('messageCanvas');
+const msgCtx = messageCanvas.getContext('2d');
+function showMessage(msg, duration=1500){
+    currentMessage = msg;
+    messageTimer = duration;
+}
+
+// Stack Display
+function updateStackDisplay(){
+    const list = document.getElementById("stackList");
+    list.innerHTML = "";
+    for(let i=stack.length-1; i>=0; i--){
+        const li = document.createElement("li");
+        li.textContent = stack[i].value;
+        if(i === stack.length-1) li.classList.add("top");
+        list.appendChild(li);
+    }
+}
+
+// PUSH
+function pushElement(){
+    if(stack.length >= MAX_SIZE){ showMessage("Stack Overflow!"); return; }
+    let input = document.getElementById("customValue").value;
+    const value = input ? input : nextValue++;
+    const color = `hsl(${Math.random()*360},70%,50%)`;
+    const block = Bodies.rectangle(STACK_X, 50, ELEMENT_SIZE, ELEMENT_SIZE, {
+        value, render:{ fillStyle: color, strokeStyle:'#fff', lineWidth:2 }
+    });
+    Composite.add(world, block);
+    stack.push(block);
+    document.getElementById("customValue").value = '';
+    showMessage(`PUSH: ${value}`);
+    updateStackDisplay();
+}
+
+// POP
+function popElement(){
+    if(stack.length === 0){ showMessage("Stack Underflow!"); return; }
+    const block = stack.pop();
+
+    // Give the block a strong upward velocity & spin
+    Body.setVelocity(block, { x: (Math.random()-0.5)*5, y: -15 });
+    Body.setAngularVelocity(block, (Math.random()-0.5) * 0.2);
+
+    showMessage(`POP: ${block.value}`);
+    updateStackDisplay();
+
+    // After delay → remove original block and shatter
+    setTimeout(()=>{
+        Composite.remove(engine.world, block);
+
+        // Shatter effect
+        for(let i=0; i<8; i++){
+            let frag = Bodies.rectangle(block.position.x, block.position.y, 12, 12, {
+                restitution: 0.8,
+                friction: 0.3,
+                render:{ fillStyle: "#e74c3c" }
+            });
+            Body.setVelocity(frag, {
+                x: (Math.random()-0.5)*12,
+                y: (Math.random()-0.5)*12
+            });
+            Body.setAngularVelocity(frag, (Math.random()-0.5) * 0.3);
+            Composite.add(engine.world, frag);
+            setTimeout(()=>Composite.remove(engine.world, frag), 2000);
+        }
+    }, 500); // delay before shatter
+}
+
+
+// PEEK
+function peekElement(){
+    if(stack.length === 0){ showMessage("Stack Empty!"); return; }
+    const top = stack[stack.length-1];
+    const original = top.render.fillStyle;
+    top.render.fillStyle = "#f1c40f";
+    setTimeout(()=>top.render.fillStyle=original, 500);
+    showMessage(`PEEK: ${top.value}`);
+}
+
+// Attach buttons
+document.getElementById("pushBtn").addEventListener("click", pushElement);
+document.getElementById("popBtn").addEventListener("click", popElement);
+document.getElementById("peekBtn").addEventListener("click", peekElement);
+
+// Touch events (for mobile)
+document.getElementById("pushBtn").addEventListener("touchstart", e=>{e.preventDefault(); pushElement();});
+document.getElementById("popBtn").addEventListener("touchstart", e=>{e.preventDefault(); popElement();});
+document.getElementById("peekBtn").addEventListener("touchstart", e=>{e.preventDefault(); peekElement();});
+
+// Stack alignment
+Events.on(engine, 'beforeUpdate', ()=>{
+    STACK_X = renderDiv.clientWidth/2;
+    STACK_Y = renderDiv.clientHeight - 100;
+    for(let i=0; i<stack.length; i++){
+        const block = stack[i];
+        const targetY = STACK_Y - i*ELEMENT_SIZE;
+        Body.setVelocity(block, { x:0, y: (targetY - block.position.y)*0.2 });
+        Body.setPosition(block, { x: STACK_X, y: block.position.y });
+    }
+});
+
+// Render labels & message
+Events.on(render, 'afterRender', ()=>{
+    const ctx = render.context;
+    ctx.fillStyle='white';
+    ctx.font='16px Arial';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    for(const block of stack){
+        ctx.fillText(block.value, block.position.x, block.position.y);
+    }
+    msgCtx.clearRect(0,0,messageCanvas.width,messageCanvas.height);
+    if(messageTimer > 0){
+        msgCtx.fillStyle="rgba(0,0,0,0.7)";
+        msgCtx.fillRect(0,0,messageCanvas.width,messageCanvas.height);
+        msgCtx.fillStyle="white";
+        msgCtx.font="16px Arial";
+        msgCtx.textAlign="left";
+        msgCtx.fillText(currentMessage, 10, messageCanvas.height/2+4);
+        messageTimer -= 16;
+    }
+});
+
+// Resize dynamically
+window.addEventListener('resize', ()=>{
+    render.options.width = renderDiv.clientWidth;
+    render.options.height = renderDiv.clientHeight;
+    Render.lookAt(render, {
+        min:{x:0,y:0}, max:{x:renderDiv.clientWidth,y:renderDiv.clientHeight}
+    });
+});
+</script>
+</body>
+</html>
